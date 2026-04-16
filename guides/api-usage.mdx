@@ -1,0 +1,251 @@
+---
+title: "Translate text with the LibreTranslate REST API"
+description: "Send text to POST /translate to get machine translations, optional alternative translations, and auto-detected source language in a single request."
+---
+
+LibreTranslate exposes a straightforward HTTP API for machine translation. This page covers the `POST /translate` endpoint in detail — including every request parameter, the shape of the response, batch translation, HTML mode, and alternative translations — with runnable examples in curl, Python, and JavaScript.
+
+## Endpoint
+
+```
+POST /translate
+```
+
+Accepts `application/json` or `application/x-www-form-urlencoded`.
+
+## Request parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `q` | string or array | Yes | Text to translate. Pass an array to translate multiple strings in one request. |
+| `source` | string | Yes | Source language code (e.g. `"en"`), or `"auto"` to detect the language automatically. |
+| `target` | string | Yes | Target language code (e.g. `"es"`). |
+| `format` | string | No | Input format: `"text"` (default) or `"html"`. |
+| `alternatives` | integer | No | Number of alternative translations to return. Defaults to `0`. |
+| `api_key` | string | No | API key, if required by the server. |
+
+Use `GET /languages` to retrieve the list of supported language codes installed on the server.
+
+## Response fields
+
+A successful response returns HTTP 200 with a JSON object:
+
+| Field | Type | Description |
+|---|---|---|
+| `translatedText` | string or array | Translated text. Returns an array when `q` was an array. |
+| `detectedLanguage` | object or array | Present when `source` is `"auto"`. Contains `language` (ISO code) and `confidence` (0–100 float). Returns an array when `q` was an array. |
+| `alternatives` | array | Present when `alternatives` > 0. Array of alternative translation strings (or array of arrays for batch requests). |
+
+## Examples
+
+<Tabs>
+  <Tab title="Simple">
+    Translate a single string from English to Spanish.
+
+    <CodeGroup>
+      ```bash curl
+      curl -X POST http://localhost:5000/translate \
+        -H "Content-Type: application/json" \
+        -d '{"q": "Hello world", "source": "en", "target": "es"}'
+      ```
+
+      ```python Python
+      import requests
+
+      response = requests.post(
+          "http://localhost:5000/translate",
+          json={
+              "q": "Hello world",
+              "source": "en",
+              "target": "es",
+          },
+      )
+      print(response.json()["translatedText"])
+      # "Hola mundo"
+      ```
+
+      ```javascript JavaScript
+      const response = await fetch("http://localhost:5000/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          q: "Hello world",
+          source: "en",
+          target: "es",
+        }),
+      });
+      const data = await response.json();
+      console.log(data.translatedText); // "Hola mundo"
+      ```
+    </CodeGroup>
+
+    Response:
+
+    ```json
+    {
+      "translatedText": "Hola mundo"
+    }
+    ```
+  </Tab>
+
+  <Tab title="Batch">
+    Pass an array of strings in `q` to translate multiple texts in one request. The response `translatedText` will be an array in the same order.
+
+    <CodeGroup>
+      ```bash curl
+      curl -X POST http://localhost:5000/translate \
+        -H "Content-Type: application/json" \
+        -d '{
+          "q": ["Hello", "Good morning", "How are you?"],
+          "source": "en",
+          "target": "fr"
+        }'
+      ```
+
+      ```python Python
+      import requests
+
+      response = requests.post(
+          "http://localhost:5000/translate",
+          json={
+              "q": ["Hello", "Good morning", "How are you?"],
+              "source": "en",
+              "target": "fr",
+          },
+      )
+      print(response.json()["translatedText"])
+      # ["Bonjour", "Bonjour", "Comment allez-vous?"]
+      ```
+
+      ```javascript JavaScript
+      const response = await fetch("http://localhost:5000/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          q: ["Hello", "Good morning", "How are you?"],
+          source: "en",
+          target: "fr",
+        }),
+      });
+      const data = await response.json();
+      console.log(data.translatedText);
+      // ["Bonjour", "Bonjour", "Comment allez-vous?"]
+      ```
+    </CodeGroup>
+
+    Response:
+
+    ```json
+    {
+      "translatedText": ["Bonjour", "Bonjour", "Comment allez-vous?"]
+    }
+    ```
+
+    <Note>
+      Servers may enforce a batch size limit. If the array exceeds the server's configured limit, you will receive a `400` error.
+    </Note>
+  </Tab>
+
+  <Tab title="HTML">
+    Set `format` to `"html"` to translate HTML markup while preserving tags and structure. The engine translates text nodes and leaves HTML attributes untouched.
+
+    <CodeGroup>
+      ```bash curl
+      curl -X POST http://localhost:5000/translate \
+        -H "Content-Type: application/json" \
+        -d '{
+          "q": "<p>Hello <strong>world</strong></p>",
+          "source": "en",
+          "target": "de",
+          "format": "html"
+        }'
+      ```
+
+      ```python Python
+      import requests
+
+      response = requests.post(
+          "http://localhost:5000/translate",
+          json={
+              "q": "<p>Hello <strong>world</strong></p>",
+              "source": "en",
+              "target": "de",
+              "format": "html",
+          },
+      )
+      print(response.json()["translatedText"])
+      # "<p>Hallo <strong>Welt</strong></p>"
+      ```
+    </CodeGroup>
+
+    Response:
+
+    ```json
+    {
+      "translatedText": "<p>Hallo <strong>Welt</strong></p>"
+    }
+    ```
+
+    <Note>
+      Alternative translations are not supported when `format` is `"html"`.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Auto-detection
+
+Set `source` to `"auto"` and LibreTranslate will detect the source language before translating. The detected language and confidence score are returned alongside the translation.
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{"q": "Bonjour le monde", "source": "auto", "target": "en"}'
+```
+
+```json
+{
+  "translatedText": "Hello world",
+  "detectedLanguage": {
+    "confidence": 83,
+    "language": "fr"
+  }
+}
+```
+
+`confidence` is a float from 0 to 100 reflecting how certain the detector is about the language. See [Detect text language](/guides/language-detection) for details on the detection algorithm.
+
+## Alternative translations
+
+Set `alternatives` to a positive integer to receive additional translation candidates. This is useful when you want to show users options or pick the best phrasing programmatically.
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{"q": "Thank you", "source": "en", "target": "es", "alternatives": 3}'
+```
+
+```json
+{
+  "translatedText": "Gracias",
+  "alternatives": ["Muchas gracias", "Le agradezco"]
+}
+```
+
+The primary translation appears in `translatedText`. The `alternatives` array contains additional candidates, deduplicated and ordered by the model's preference.
+
+## Error codes
+
+| Code | Reason |
+|---|---|
+| `400` | Missing or invalid parameter, unsupported language pair, or request exceeds the server's character/batch limit. |
+| `403` | IP address is banned, or an invalid API key was provided. |
+| `429` | Rate limit exceeded. Back off and retry after a delay. |
+| `500` | Internal translation error. |
+
+Error responses include an `error` field with a human-readable description:
+
+```json
+{
+  "error": "Invalid request: missing q parameter"
+}
+```

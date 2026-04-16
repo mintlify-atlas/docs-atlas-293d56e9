@@ -1,0 +1,141 @@
+---
+title: "LibreTranslate configuration reference: all CLI options"
+description: "Full reference for every LibreTranslate CLI argument and its LT_ environment variable equivalent, covering rate limits, API keys, and frontend settings."
+---
+
+LibreTranslate exposes every server option through two equivalent mechanisms: CLI arguments passed at startup and environment variables read at process initialization. This page documents all available options drawn from `default_values.py` and `main.py`, so you can configure LibreTranslate whether you are running it directly, via Docker, or through a process manager.
+
+## Configuration methods
+
+**CLI arguments** are passed when starting the server:
+
+```bash
+libretranslate --host 0.0.0.0 --port 5000 --req-limit 100
+```
+
+**Environment variables** use the `LT_` prefix and are read automatically on startup:
+
+```bash
+LT_HOST=0.0.0.0 LT_PORT=5000 LT_REQ_LIMIT=100 libretranslate
+```
+
+Both methods are fully equivalent. Environment variables take precedence and are the preferred approach in Docker and container environments.
+
+<Note>
+  Boolean flags (such as `--api-keys` or `--debug`) are enabled by passing the flag with no value on the CLI. The corresponding environment variable accepts `true`, `True`, `TRUE`, `1` to enable and `false`, `False`, `FALSE`, `0` to disable.
+</Note>
+
+## Network
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--host` | `LT_HOST` | `127.0.0.1` | Interface to bind the server to. Set to `0.0.0.0` to listen on all interfaces. |
+| `--port` | `LT_PORT` | `5000` | TCP port the server listens on. |
+| `--ssl` | `LT_SSL` | `false` | Enable SSL/HTTPS. |
+| `--url-prefix` | `LT_URL_PREFIX` | _(empty)_ | Mount the application under a path prefix, e.g. `/translate` → `example.com:5000/translate/`. |
+
+## Rate limiting
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--req-limit` | `LT_REQ_LIMIT` | `-1` (no limit) | Maximum requests per minute per client. |
+| `--req-limit-storage` | `LT_REQ_LIMIT_STORAGE` | `memory://` | Storage backend for rate limit counters. Accepts any [Flask-Limiter storage URI](https://flask-limiter.readthedocs.io/en/stable/configuration.html) (e.g., `redis://localhost:6379`). |
+| `--hourly-req-limit` | `LT_HOURLY_REQ_LIMIT` | `-1` (no limit) | Maximum requests per hour per client, applied in addition to `--req-limit`. |
+| `--hourly-req-limit-decay` | `LT_HOURLY_REQ_LIMIT_DECAY` | `0` | When combined with `--hourly-req-limit`, adds logarithmically decaying restrictions for each additional hour. |
+| `--daily-req-limit` | `LT_DAILY_REQ_LIMIT` | `-1` (no limit) | Maximum requests per day per client, applied in addition to `--req-limit`. |
+| `--req-flood-threshold` | `LT_REQ_FLOOD_THRESHOLD` | `-1` (disabled) | Number of rate limit offences a client can exceed before being banned. |
+| `--req-time-cost` | `LT_REQ_TIME_COST` | `-1` (disabled) | Time cost in seconds considered for rate limiting. If a request takes 10s and this is set to 5, the request counts as at least 2 requests. |
+| `--char-limit` | `LT_CHAR_LIMIT` | `-1` (no limit) | Maximum number of characters per translation request. |
+| `--batch-limit` | `LT_BATCH_LIMIT` | `-1` (no limit) | Maximum number of texts allowed in a single batch translation request. |
+
+<Tip>
+  For production deployments serving multiple users, set `--req-limit-storage` to a Redis URI so rate limit counters persist across restarts and are shared between processes: `--req-limit-storage redis://localhost:6379`.
+</Tip>
+
+## API keys
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--api-keys` | `LT_API_KEYS` | `false` | Enable the API keys database for per-user rate limit lookup. |
+| `--api-keys-db-path` | `LT_API_KEYS_DB_PATH` | `db/api_keys.db` | Path to the SQLite database file for API keys. Can be absolute or relative. |
+| `--api-keys-remote` | `LT_API_KEYS_REMOTE` | _(empty)_ | URL of a remote endpoint to query for valid API keys instead of the local database. |
+| `--get-api-key-link` | `LT_GET_API_KEY_LINK` | _(empty)_ | URL shown in the web UI where users can obtain an API key. |
+| `--require-api-key-origin` | `LT_REQUIRE_API_KEY_ORIGIN` | _(empty)_ | Require an API key for programmatic access unless the request `Origin` header matches this domain. |
+| `--require-api-key-secret` | `LT_REQUIRE_API_KEY_SECRET` | `false` | Require an API key for programmatic access unless the client sends a matching secret. |
+| `--require-api-key-fingerprint` | `LT_REQUIRE_API_KEY_FINGERPRINT` | `false` | Require an API key for programmatic access unless the client fingerprint matches. |
+
+## Security
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--under-attack` | `LT_UNDER_ATTACK` | `false` | Enable under-attack mode. When active, all requests must include a valid API key. |
+| `--hide-api` | `LT_HIDE_API` | `false` | Hide the API request and response fields in the web UI. |
+
+## Language models
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--load-only` | `LT_LOAD_ONLY` | _(load all)_ | Comma-separated list of language codes to load, e.g. `en,fr,de,es`. Reduces memory usage and startup time. |
+| `--update-models` | `LT_UPDATE_MODELS` | `false` | Download updated language model packages at startup. |
+| `--force-update-models` | `LT_FORCE_UPDATE_MODELS` | `false` | Reinstall all language model packages at startup, even if already present. |
+| `--alternatives-limit` | `LT_ALTERNATIVES_LIMIT` | `-1` (disabled) | Maximum number of alternative translations returned per request. |
+
+## Performance
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--threads` | `LT_THREADS` | `4` | Number of threads used by the waitress WSGI server. |
+| `--translation-cache` | `LT_TRANSLATION_CACHE` | _(empty)_ | Cache translation output for requests from users with a specific API key, or `all` to cache all translations. Accepts comma-separated API keys or `all`. |
+| `--shared-storage` | `LT_SHARED_STORAGE` | `memory://` | Storage URI for sharing data across multiple processes (e.g., when running under gunicorn). |
+| `--secondary` | `LT_SECONDARY` | `false` | Mark this instance as secondary to avoid conflicts with the primary node in multi-node setups. |
+
+## Frontend
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--frontend-language-source` | `LT_FRONTEND_LANGUAGE_SOURCE` | `auto` | Default source language shown in the web UI. |
+| `--frontend-language-target` | `LT_FRONTEND_LANGUAGE_TARGET` | `locale` | Default target language shown in the web UI. Uses the browser's locale by default. |
+| `--frontend-language` | `LT_FRONTEND_LANGUAGE` | _(empty)_ | Interface language for the web UI. |
+| `--frontend-timeout` | `LT_FRONTEND_TIMEOUT` | `500` | Translation request timeout in milliseconds for the web UI. |
+| `--frontend-title` | `LT_FRONTEND_TITLE` | _(empty)_ | Custom title displayed in the web UI. |
+| `--disable-web-ui` | `LT_DISABLE_WEB_UI` | `false` | Disable the web interface entirely and serve only the API. |
+| `--disable-files-translation` | `LT_DISABLE_FILES_TRANSLATION` | `false` | Disable the file translation endpoint. |
+
+## Observability
+
+| CLI argument | Environment variable | Default | Description |
+|---|---|---|---|
+| `--metrics` | `LT_METRICS` | `false` | Enable the `/metrics` endpoint for Prometheus usage metrics export. |
+| `--metrics-auth-token` | `LT_METRICS_AUTH_TOKEN` | _(empty)_ | Protect the `/metrics` endpoint with a Bearer token. Clients must send `Authorization: Bearer <token>`. |
+| `--debug` | `LT_DEBUG` | `false` | Enable debug mode. Uses the Werkzeug development server instead of waitress. |
+
+## Examples
+
+Run on all interfaces with rate limiting and character restrictions:
+
+```bash
+libretranslate --host 0.0.0.0 --port 5000 --req-limit 100 --char-limit 500
+```
+
+Use environment variables (useful in Docker or systemd units):
+
+```bash
+LT_HOST=0.0.0.0 LT_PORT=5000 LT_REQ_LIMIT=100 LT_CHAR_LIMIT=500 libretranslate
+```
+
+Load only English, French, and German with API key enforcement and persistent Redis rate limiting:
+
+```bash
+libretranslate \
+  --host 0.0.0.0 \
+  --load-only en,fr,de \
+  --api-keys \
+  --req-limit 60 \
+  --req-limit-storage redis://localhost:6379
+```
+
+Enable Prometheus metrics with auth token protection:
+
+```bash
+libretranslate --metrics --metrics-auth-token mysecrettoken
+```

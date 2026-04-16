@@ -1,0 +1,118 @@
+---
+title: "Export Prometheus metrics from your LibreTranslate API"
+description: "Enable the /metrics endpoint in LibreTranslate to scrape request durations and in-flight counts with Prometheus, Bearer auth, and multi-process support."
+---
+
+LibreTranslate can expose a `/metrics` endpoint that serves usage data in [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/), letting you track request latency and active in-flight requests per endpoint. This page explains how to enable metrics collection, what data is exported, how to protect the endpoint with a Bearer token, and how the multi-process setup works when running under Gunicorn.
+
+## Enable metrics
+
+Start LibreTranslate with the `--metrics` flag:
+
+```bash
+libretranslate --metrics
+```
+
+Or use the environment variable:
+
+```bash
+LT_METRICS=true libretranslate
+```
+
+Once enabled, the `/metrics` endpoint is available and exempt from rate limiting.
+
+## Metrics exported
+
+LibreTranslate registers two Prometheus instruments:
+
+### `libretranslate_http_request_duration_seconds`
+
+A **Summary** that records the time spent handling each request.
+
+| Label | Description |
+|-------|-------------|
+| `endpoint` | Request path (e.g. `/translate`). |
+| `status` | HTTP status code returned. |
+| `request_ip` | Client IP address. |
+| `api_key` | API key used in the request, or an empty string. For 403 responses the key is always cleared to avoid logging invalid keys. |
+
+### `libretranslate_http_requests_in_flight`
+
+A **Gauge** (multiprocess `livesum` mode) that tracks how many requests are currently being processed.
+
+| Label | Description |
+|-------|-------------|
+| `endpoint` | Request path. |
+| `request_ip` | Client IP address. |
+| `api_key` | API key used, or an empty string. |
+
+## Protect the /metrics endpoint
+
+Use `--metrics-auth-token` to require a Bearer token:
+
+```bash
+libretranslate --metrics --metrics-auth-token mysecrettoken
+```
+
+Requests to `/metrics` must include a matching `Authorization` header:
+
+```bash
+curl http://localhost:5000/metrics \
+  -H "Authorization: Bearer mysecrettoken"
+```
+
+Without a valid token, LibreTranslate returns HTTP 401. If `--metrics-auth-token` is not set, the endpoint is open to any client that can reach the server.
+
+## Multi-process setup
+
+LibreTranslate uses the `prometheus_client` multiprocess mode, which requires a shared directory on disk where each worker writes its metric data.
+
+<Note>
+You must set the `PROMETHEUS_MULTIPROC_DIR` environment variable to a directory that all worker processes can read and write. If the variable is not set, LibreTranslate creates and uses `db/prometheus` automatically.
+</Note>
+
+```bash
+export PROMETHEUS_MULTIPROC_DIR=/var/run/prometheus-multiproc
+libretranslate --metrics
+```
+
+When running under Gunicorn, the background scheduler (which periodically forgives banned IPs and cleans up data) runs only in the master process. Metric collection still works across all workers because each worker writes to `PROMETHEUS_MULTIPROC_DIR` and the `/metrics` endpoint aggregates them via `MultiProcessCollector`.
+
+## Prometheus scrape configuration
+
+Add LibreTranslate to your `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: libretranslate
+    static_configs:
+      - targets:
+          - localhost:5000
+    metrics_path: /metrics
+    # Remove the authorization block if no auth token is configured
+    authorization:
+      credentials: mysecrettoken
+```
+
+## Fetch metrics manually
+
+```bash
+# Without auth
+curl http://localhost:5000/metrics
+
+# With auth token
+curl http://localhost:5000/metrics \
+  -H "Authorization: Bearer mysecrettoken"
+```
+
+Sample output:
+
+```
+# HELP libretranslate_http_request_duration_seconds Time spent on request
+# TYPE libretranslate_http_request_duration_seconds summary
+libretranslate_http_request_duration_seconds_count{api_key="",endpoint="/translate",request_ip="127.0.0.1",status="200"} 42.0
+libretranslate_http_request_duration_seconds_sum{api_key="",endpoint="/translate",request_ip="127.0.0.1",status="200"} 3.14
+# HELP libretranslate_http_requests_in_flight Active requests
+# TYPE libretranslate_http_requests_in_flight gauge
+libretranslate_http_requests_in_flight{api_key="",endpoint="/translate",request_ip="127.0.0.1"} 0.0
+```

@@ -1,0 +1,108 @@
+---
+title: "GET /health and /frontend/settings utility endpoints"
+description: "GET /health is a liveness probe returning HTTP 200 when LibreTranslate is running. GET /frontend/settings exposes the server's active configuration."
+keywords: ["health check", "liveness probe", "service status", "Docker", "monitoring", "LibreTranslate API"]
+---
+
+`GET /health` provides a minimal liveness signal for the LibreTranslate server. It returns a `200 OK` with `{"status": "ok"}` whenever the process is up and able to handle requests. Because it performs no translation work and holds no state, the response is instantaneous and has no side effects — making it the right choice for high-frequency polling from orchestrators, reverse proxies, or monitoring systems.
+
+## Request
+
+```
+GET /health
+```
+
+No parameters, headers, or body required. The endpoint is exempt from rate limiting.
+
+## Response
+
+### 200 OK
+
+<ResponseField name="status" type="string" required>
+  Always `"ok"` when the service is healthy.
+</ResponseField>
+
+## Example
+
+```bash
+curl http://localhost:5000/health
+```
+
+```json
+{
+  "status": "ok"
+}
+```
+
+## Use cases
+
+**Docker health check** — Add a `HEALTHCHECK` instruction to your `Dockerfile` or Docker Compose service definition:
+
+```yaml docker-compose.yml
+services:
+  libretranslate:
+    image: libretranslate/libretranslate
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+```
+
+**Load balancer probe** — Configure your load balancer (nginx, HAProxy, AWS ALB, etc.) to poll `/health` to determine whether a backend instance should receive traffic.
+
+**Monitoring** — Use `/health` with tools like Prometheus Blackbox Exporter, Uptime Robot, or any HTTP monitoring service that checks for a `200` response.
+
+<Note>
+  This endpoint is exempt from rate limiting. You can poll it as frequently as your monitoring system requires without consuming request quota or triggering flood protection.
+</Note>
+
+## GET /frontend/settings
+
+Returns the server's current configuration as seen by API clients. Useful for checking whether features like file translation and suggestions are enabled, and what limits apply.
+
+```bash
+curl http://localhost:5000/frontend/settings
+```
+
+```json
+{
+  "charLimit": -1,
+  "frontendTimeout": 500,
+  "apiKeys": false,
+  "keyRequired": false,
+  "suggestions": false,
+  "filesTranslation": true,
+  "supportedFilesFormat": [".txt", ".odt", ".odp", ".docx", ".pptx", ".epub", ".html"],
+  "language": {
+    "source": { "code": "auto", "name": "Auto Detect" },
+    "target": { "code": "en", "name": "English" }
+  }
+}
+```
+
+<ResponseField name="charLimit" type="integer">
+  Character limit per request. `-1` means no limit.
+</ResponseField>
+<ResponseField name="frontendTimeout" type="integer">
+  Translation timeout in milliseconds for the web UI.
+</ResponseField>
+<ResponseField name="apiKeys" type="boolean">
+  Whether the API key database is enabled on the server.
+</ResponseField>
+<ResponseField name="keyRequired" type="boolean">
+  Whether an API key is required for programmatic access.
+</ResponseField>
+<ResponseField name="suggestions" type="boolean">
+  Whether translation suggestions are enabled via `POST /suggest`.
+</ResponseField>
+<ResponseField name="filesTranslation" type="boolean">
+  Whether file translation is enabled via `POST /translate_file`.
+</ResponseField>
+<ResponseField name="supportedFilesFormat" type="string[]">
+  File extensions accepted by `POST /translate_file`. Empty array when files translation is disabled.
+</ResponseField>
+<ResponseField name="language" type="object">
+  Default source and target language shown in the web UI (each with `code` and `name` fields).
+</ResponseField>

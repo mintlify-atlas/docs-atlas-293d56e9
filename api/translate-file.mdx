@@ -1,0 +1,88 @@
+---
+title: "POST /translate_file — translate uploaded documents"
+description: "Upload a document in a supported format and receive a URL to download the translated version, preserving the original file structure and formatting."
+keywords: ["file translation", "document translation", "translate file", "upload", "LibreTranslate API"]
+---
+
+`POST /translate_file` accepts a document upload and runs it through the same translation engine as `/translate`, returning a URL where the translated file can be downloaded. The original file structure, formatting, and layout are preserved; only the text content is translated. This is useful for translating documents, spreadsheets, or presentations without manually extracting and re-inserting text.
+
+## Request
+
+```
+POST /translate_file
+Content-Type: multipart/form-data
+```
+
+<ParamField body="file" type="file" required>
+  The document to translate. Supported file formats depend on the server's installed Argos Translate Files packages. Query `/frontend/settings` and inspect the `supportedFilesFormat` field to retrieve the list of accepted extensions at runtime.
+</ParamField>
+
+<ParamField body="source" type="string" required>
+  ISO 639-1 language code of the source document (e.g., `"en"`). Pass `"auto"` to let the server detect the source language from the document's text content.
+</ParamField>
+
+<ParamField body="target" type="string" required>
+  ISO 639-1 language code of the desired output language (e.g., `"es"`).
+</ParamField>
+
+<ParamField body="api_key" type="string">
+  API key for servers that require authentication. Omit if the server does not enforce API keys.
+</ParamField>
+
+## Response
+
+### 200 OK
+
+<ResponseField name="translatedFileUrl" type="string" required>
+  Absolute URL to the translated file. Send a `GET` request to this URL to download the result. Translated files are stored temporarily and removed by the server's cleanup scheduler.
+</ResponseField>
+
+### Downloading the translated file
+
+After receiving `translatedFileUrl`, fetch the file with:
+
+```bash
+curl -O "http://localhost:5000/download_file/<filename>"
+```
+
+The `GET /download_file/{filename}` endpoint streams the translated file as an attachment.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing parameter, empty filename, unsupported file format, or unsupported language |
+| `403` | Files translation disabled on this server, or API key required but missing/invalid |
+| `429` | Rate limit exceeded |
+| `500` | Internal translation error |
+
+## Example
+
+### Translate a document from English to Spanish
+
+```bash
+curl -X POST http://localhost:5000/translate_file \
+  -F "file=@document.docx" \
+  -F "source=en" \
+  -F "target=es"
+```
+
+```json
+{
+  "translatedFileUrl": "http://localhost:5000/download_file/a3f2c1d0-4e5b-6789-abcd-ef0123456789.document.docx"
+}
+```
+
+### Download the result
+
+```bash
+curl -O "http://localhost:5000/download_file/a3f2c1d0-4e5b-6789-abcd-ef0123456789.document.docx"
+```
+
+<Note>
+  Supported file formats vary by server configuration. Retrieve the current list at runtime by calling `GET /frontend/settings` and reading the `supportedFilesFormat` array. Common formats include `.txt`, `.odt`, `.docx`, `.pptx`, `.epub`, and `.html`, depending on installed packages.
+</Note>
+
+<Warning>
+  This endpoint may be disabled by server operators using the `--disable-files-translation` flag. When disabled, all requests to `/translate_file` return a `403` error with the message "Files translation are disabled on this server." Check `/frontend/settings` — if `filesTranslation` is `false`, this endpoint is unavailable on that instance.
+</Warning>

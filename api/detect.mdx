@@ -1,0 +1,98 @@
+---
+title: "POST /detect — identify the language of any text"
+description: "Identify the language of a given string and receive a ranked list of candidate languages with confidence scores, using LibreTranslate's detection engine."
+keywords: ["language detection", "detect language", "identify language", "confidence score", "LibreTranslate API"]
+---
+
+`POST /detect` analyzes a text string and returns a ranked list of probable languages, each paired with a confidence score. The response is sorted from highest to lowest confidence, so the first element is always the most likely language. This endpoint is useful for routing text to the correct translation pair before calling `/translate`, or for building language-aware workflows without hardcoding source languages.
+
+## Request
+
+```
+POST /detect
+Content-Type: application/json
+```
+
+Also accepts `application/x-www-form-urlencoded` and `multipart/form-data`.
+
+<ParamField body="q" type="string" required>
+  The text to analyze. The detection engine works best with at least a few words; very short strings (single characters or abbreviations) may produce lower confidence scores.
+</ParamField>
+
+<ParamField body="api_key" type="string">
+  API key for servers that require authentication. Omit if the server does not enforce API keys.
+</ParamField>
+
+## Response
+
+### 200 OK
+
+Returns an array of detection objects sorted by confidence in descending order. The array typically contains multiple candidates — your application should use the first element for the most likely language.
+
+<ResponseField name="language" type="string">
+  ISO 639-1 code of the detected language (e.g., `"en"`, `"fr"`, `"zh"`).
+</ResponseField>
+
+<ResponseField name="confidence" type="number">
+  Confidence score between `0` and `100`. Higher values indicate greater certainty. Scores across all candidates do not necessarily sum to 100.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing `q` parameter |
+| `403` | IP banned or API key required but missing/invalid |
+| `429` | Rate limit exceeded |
+| `500` | Internal detection error |
+
+## Examples
+
+### Detect the language of a string
+
+```bash
+curl -X POST http://localhost:5000/detect \
+  -H "Content-Type: application/json" \
+  -d '{"q": "What language is this?"}'
+```
+
+```json
+[
+  { "language": "en", "confidence": 87.0 },
+  { "language": "fr", "confidence": 5.2 },
+  { "language": "de", "confidence": 3.1 }
+]
+```
+
+### With API key
+
+```bash
+curl -X POST http://localhost:5000/detect \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "¿Dónde está la biblioteca?",
+    "api_key": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  }'
+```
+
+```json
+[
+  { "language": "es", "confidence": 96.0 },
+  { "language": "pt", "confidence": 2.8 }
+]
+```
+
+### Python example
+
+```python python
+import requests
+
+response = requests.post("http://localhost:5000/detect", json={
+    "q": "Ciao, come stai?"
+})
+
+candidates = response.json()
+best = candidates[0]
+print(f"Detected: {best['language']} ({best['confidence']:.1f}% confidence)")
+# Detected: it (94.5% confidence)
+```

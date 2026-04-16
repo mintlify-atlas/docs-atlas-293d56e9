@@ -1,0 +1,153 @@
+---
+title: "Manage API keys in your LibreTranslate deployments"
+description: "Learn how to enable, create, and manage API keys in LibreTranslate to control per-user access, request rate limits, and per-key character quotas."
+---
+
+LibreTranslate supports an API key system that lets you control who can access your instance and assign per-key rate limits and character quotas. When API keys are enabled, clients pass their key with each request, and LibreTranslate looks up the key in a local SQLite database (or a remote endpoint) to determine that client's allowed request rate and character limit. This page covers how to enable the API key system, manage keys with the `ltmanage` CLI, and configure related access control options.
+
+## Enable API keys
+
+Start LibreTranslate with the `--api-keys` flag to activate the key database:
+
+```bash
+libretranslate --api-keys
+```
+
+Or set the equivalent environment variable:
+
+```bash
+LT_API_KEYS=true libretranslate
+```
+
+When enabled, LibreTranslate creates a SQLite database at `db/api_keys.db` by default. You can change this path with `--api-keys-db-path`:
+
+```bash
+libretranslate --api-keys --api-keys-db-path /data/my_keys.db
+```
+
+## Manage keys with ltmanage
+
+The `ltmanage` CLI tool is the primary way to add, list, and remove API keys. It reads from the same database path used by the server (default: `db/api_keys.db`). Pass `--api-keys-db-path` to target a different file.
+
+<Steps>
+  <Step title="List all keys">
+    Run `ltmanage keys` with no subcommand to print every key and its limits:
+
+    ```bash
+    ltmanage keys
+    ```
+
+    Output format is `<api_key>: <req_limit>` for each key in the database.
+  </Step>
+  <Step title="Add a key">
+    Provide a request limit (per minute) as a positional argument:
+
+    ```bash
+    ltmanage keys add 100
+    ```
+
+    LibreTranslate generates a UUID key automatically and prints it to stdout.
+  </Step>
+  <Step title="Add a key with a specific UUID">
+    Supply your own key value with `--key`:
+
+    ```bash
+    ltmanage keys add 100 --key xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+    ```
+  </Step>
+  <Step title="Add a key with a character limit">
+    Pass `--char-limit` to cap the number of characters per request for that key:
+
+    ```bash
+    ltmanage keys add 100 --char-limit 5000
+    ```
+
+    A value of `0` (the default) means no per-key character limit applies.
+  </Step>
+  <Step title="Remove a key">
+    Pass the full key value to delete it from the database:
+
+    ```bash
+    ltmanage keys remove xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+    ```
+  </Step>
+</Steps>
+
+## Use an API key in requests
+
+Pass `api_key` in the JSON body or as a form field with any request to the API:
+
+<CodeGroup>
+```bash JSON body
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "Hello world",
+    "source": "en",
+    "target": "es",
+    "api_key": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  }'
+```
+
+```bash Form data
+curl -X POST http://localhost:5000/translate \
+  -d "q=Hello world" \
+  -d "source=en" \
+  -d "target=es" \
+  -d "api_key=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+```
+</CodeGroup>
+
+If an invalid key is supplied, LibreTranslate returns HTTP 403:
+
+```json
+{"error": "Invalid API key"}
+```
+
+## Per-key rate and character limits
+
+Each key stored in the database has two limit columns:
+
+| Column | Description |
+|--------|-------------|
+| `req_limit` | Maximum requests per minute for this key. Overrides the global `--req-limit`. |
+| `char_limit` | Maximum characters per request for this key. `NULL` means no per-key limit. |
+
+When a request includes a valid API key, LibreTranslate uses that key's `req_limit` instead of the server default for rate limiting. The `char_limit` column, if set, overrides the global `--char-limit` value for that key.
+
+## Remote API keys database
+
+Instead of a local SQLite file, you can point LibreTranslate at an external HTTP endpoint with `--api-keys-remote`:
+
+```bash
+libretranslate --api-keys --api-keys-remote https://auth.example.com/validate
+```
+
+LibreTranslate sends a POST request to that URL with the field `api_key` and expects a JSON response containing `req_limit` and optionally `char_limit`. Results are cached for 600 seconds. If the endpoint returns an `error` field or the request fails, the key is treated as invalid.
+
+## Access control options
+
+These flags let you decide which clients must provide a key:
+
+| Flag | Behavior |
+|------|----------|
+| `--require-api-key-origin <domain>` | Require a key for all requests **except** those whose `Origin` header matches the given domain (supports regex). |
+| `--get-api-key-link <url>` | Show a link in the web UI pointing users to `<url>` to obtain an API key. |
+| `--under-attack` | Require a valid API key for **all** requests, regardless of origin. |
+
+### Requiring a key except from your own domain
+
+```bash
+libretranslate --api-keys \
+  --require-api-key-origin "https://myapp.example.com"
+```
+
+Requests from `https://myapp.example.com` are allowed without a key. All other origins must supply one.
+
+### Under attack mode
+
+```bash
+libretranslate --api-keys --under-attack
+```
+
+Every request—including from the web UI—must include a valid API key. Use this during a DDoS or abuse incident.

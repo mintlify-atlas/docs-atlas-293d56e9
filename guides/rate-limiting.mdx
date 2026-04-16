@@ -1,0 +1,111 @@
+---
+title: "Rate limit API requests in your LibreTranslate instance"
+description: "Configure per-minute, hourly, and daily request limits, character caps, batch limits, and flood protection for your LibreTranslate instance."
+---
+
+LibreTranslate includes a flexible rate-limiting system built on [Flask-Limiter](https://flask-limiter.readthedocs.io/) that lets you control how many requests each client can make per minute, hour, or day, cap the number of characters per request, restrict batch sizes, and automatically ban clients that repeatedly exceed limits. This page covers every rate-limiting argument, how request costs are calculated, and how to configure shared storage for multi-process deployments.
+
+## Rate limit arguments
+
+All limits default to `-1`, which means unlimited. Set a positive integer to enforce a cap.
+
+| Argument | Env variable | Default | Description |
+|----------|--------------|---------|-------------|
+| `--req-limit <n>` | `LT_REQ_LIMIT` | `-1` | Max requests per minute per client. |
+| `--hourly-req-limit <n>` | `LT_HOURLY_REQ_LIMIT` | `-1` | Max requests per hour per client, in addition to `--req-limit`. |
+| `--hourly-req-limit-decay <n>` | `LT_HOURLY_REQ_LIMIT_DECAY` | `0` | Adds extra hourly windows with logarithmically decreasing limits (used with `--hourly-req-limit`). |
+| `--daily-req-limit <n>` | `LT_DAILY_REQ_LIMIT` | `-1` | Max requests per day per client. |
+| `--req-flood-threshold <n>` | `LT_REQ_FLOOD_THRESHOLD` | `-1` | Number of rate limit violations before a client is banned. |
+| `--req-time-cost <n>` | `LT_REQ_TIME_COST` | `-1` | Seconds per "unit" of request cost based on wall-clock time. |
+| `--batch-limit <n>` | `LT_BATCH_LIMIT` | `-1` | Max texts allowed in a single batch translation request. |
+| `--char-limit <n>` | `LT_CHAR_LIMIT` | `-1` | Max characters allowed per translation request. |
+
+### Example: limit to 60 requests per minute with a 500-character cap
+
+```bash
+libretranslate --req-limit 60 --char-limit 500
+```
+
+### Example: add an hourly ceiling
+
+```bash
+libretranslate --req-limit 60 --hourly-req-limit 1000
+```
+
+## How clients are identified
+
+LibreTranslate identifies each client using the following priority:
+
+1. **API key** — if `--api-keys` is enabled and the request includes a valid `api_key` field, the key value is used as the rate-limit identity.
+2. **IP address** — otherwise, the client's IP is used. The IP is read from the `X-Forwarded-For` header when present (taking the first address), falling back to the direct connection address.
+
+This means clients sharing an IP but using different API keys are tracked separately.
+
+## Request cost
+
+By default each request counts as 1 unit against the limit. Two features can raise the cost of a single request:
+
+### Batch cost
+
+When `q` is an array (a batch request), the cost equals the number of texts in the batch. A batch of 10 strings counts as 10 requests.
+
+### Time cost
+
+When `--req-time-cost` is set, LibreTranslate also considers how long the request took:
+
+```
+time_cost = ceil(duration_seconds / req_time_cost)
+```
+
+The actual cost applied is `max(batch_cost, time_cost)`. For example, if a request takes 10 seconds and `--req-time-cost 5`, the time cost is 2. If the request also translates a batch of 5 texts, the cost is `max(5, 2) = 5`.
+
+### File translation cost
+
+For `/translate_file` requests, the cost is calculated as:
+
+```
+file_cost = max(1, floor(file_size_bytes / char_limit))
+```
+
+This approximates how many batches at the character limit the file represents.
+
+## Storage backend
+
+Request limit counters are stored in memory by default:
+
+```bash
+libretranslate --req-limit-storage memory://
+```
+
+<Note>
+In-memory storage is not shared between worker processes. If you run LibreTranslate under Gunicorn or another multi-process server, use a Redis URI so all workers read from the same counters:
+
+```bash
+libretranslate --req-limit-storage redis://localhost:6379/0
+```
+
+See the [Flask-Limiter storage documentation](https://flask-limiter.readthedocs.io/en/stable/configuration.html) for the full list of supported storage URIs.
+</Note>
+
+## Flood protection
+
+When `--req-flood-threshold` is set to a positive integer, clients that exceed the rate limit are reported as violators. Once a client accumulates violations equal to or greater than the threshold, all subsequent requests return HTTP 403:
+
+```json
+{"error": "Too many request limits violations"}
+```
+
+```bash
+# Ban a client after 10 rate limit violations
+libretranslate --req-limit 60 --req-flood-threshold 10
+```
+
+Violation counts decay over time via a background scheduler that decrements each banned client's counter periodically.
+
+## Error responses
+
+| HTTP status | When it occurs |
+|-------------|----------------|
+| `400` | Request exceeds `--char-limit` or `--batch-limit`. |
+| `429` | Client has exceeded the per-minute, hourly, or daily request limit. Response body: `{"error": "Slowdown: <detail>"}`. Each 429 also increments the client's flood violation counter. |
+| `403` | Client has been banned after too many violations (requires `--req-flood-threshold`). |

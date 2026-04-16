@@ -1,0 +1,83 @@
+---
+title: "Install LibreTranslate via pip or from source"
+description: "Set up a self-hosted LibreTranslate instance on any Python 3.8+ environment using pip or by cloning the repository and installing from source."
+---
+
+LibreTranslate is a free, open-source machine translation API that runs entirely on your own infrastructure. This page covers the two supported installation methods—pip and source install—along with the available CLI entry points and what to expect when the server starts for the first time.
+
+## Requirements
+
+- Python 3.8 or higher (up to 3.13 is supported)
+- pip
+
+<Note>
+  On first startup, LibreTranslate downloads language models from the internet. Ensure the host machine has an active internet connection and sufficient disk space for the languages you plan to serve.
+</Note>
+
+## Install and start
+
+<Steps>
+  <Step title="Install LibreTranslate">
+    Choose your preferred method:
+
+    <CodeGroup>
+      ```bash pip
+      pip install libretranslate
+      ```
+
+      ```bash From source
+      git clone https://github.com/LibreTranslate/LibreTranslate
+      cd LibreTranslate
+      pip install -e .
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Start the server">
+    After installing via pip, use the `libretranslate` entry point:
+
+    ```bash
+    libretranslate [args]
+    ```
+
+    If you installed from source and prefer to run directly:
+
+    ```bash
+    python main.py [args]
+    ```
+
+    The server starts on `http://127.0.0.1:5000` by default. Pass `--host 0.0.0.0` to make it accessible on all interfaces.
+  </Step>
+
+  <Step title="Wait for language model downloads">
+    On the first run, LibreTranslate downloads Argos Translate language models. This can take several minutes depending on the number of languages and your connection speed. Subsequent startups are significantly faster when models are already cached locally.
+  </Step>
+</Steps>
+
+## Available scripts
+
+Installing LibreTranslate registers two CLI entry points defined in `pyproject.toml`:
+
+| Script | Entry point | Purpose |
+|---|---|---|
+| `libretranslate` | `libretranslate.main:main` | Start the translation server |
+| `ltmanage` | `libretranslate.manage:manage` | Manage API keys and server administration |
+
+<Tip>
+  Use `libretranslate --help` or `ltmanage --help` to see all available options for each command.
+</Tip>
+
+## Common startup options
+
+```bash
+# Listen on all interfaces, set a request limit, and restrict character length
+libretranslate --host 0.0.0.0 --port 5000 --req-limit 100 --char-limit 500
+
+# Load only specific languages to reduce memory usage and startup time
+libretranslate --load-only en,fr,de,es
+
+# Enable API key enforcement
+libretranslate --api-keys
+```
+
+See the [Configuration guide](/guides/configuration) for the full list of arguments and their corresponding environment variables.

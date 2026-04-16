@@ -1,0 +1,100 @@
+{
+  "projectType": "api-service",
+  "projectName": "LibreTranslate",
+  "projectDescription": "A free and open source machine translation API that is fully self-hosted and powered by Argos Translate.",
+  "theme": "luma",
+  "primaryColor": "#ffffff",
+  "lightColor": "#040404",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Installation",
+            "pages": [
+              "guides/installation",
+              "guides/docker",
+              "guides/configuration"
+            ]
+          },
+          {
+            "group": "Usage",
+            "pages": [
+              "guides/api-usage",
+              "guides/file-translation",
+              "guides/language-detection"
+            ]
+          },
+          {
+            "group": "Administration",
+            "pages": [
+              "guides/api-keys",
+              "guides/rate-limiting",
+              "guides/metrics",
+              "guides/security"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "community/integrations",
+              "community/faq"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/translate",
+              "api/detect",
+              "api/languages",
+              "api/translate-file",
+              "api/suggest",
+              "api/health"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Self-hosted machine translation with no external dependencies",
+    "REST API for text and file translation",
+    "Automatic language detection",
+    "API key management with per-user rate limits",
+    "Rate limiting (per-minute, hourly, daily) with flood protection",
+    "Batch translation support",
+    "HTML format translation",
+    "Prometheus metrics endpoint",
+    "Docker and Kubernetes deployment support",
+    "Translation caching",
+    "Translation suggestions from users",
+    "Multilingual web UI"
+  ],
+  "publicApiSurface": [
+    "POST /translate",
+    "POST /detect",
+    "GET /languages",
+    "POST /translate_file",
+    "GET /download_file/<filename>",
+    "POST /suggest",
+    "GET /health",
+    "GET /frontend/settings",
+    "GET /metrics",
+    "libretranslate CLI command",
+    "ltmanage keys add/remove"
+  ]
+}

@@ -1,0 +1,152 @@
+---
+title: "Translate documents and files with LibreTranslate"
+description: "Upload a document to POST /translate_file, receive a download URL, and fetch the translated file — all without extracting text manually."
+---
+
+LibreTranslate can translate entire documents without you having to extract and reassemble text yourself. You upload the file to `POST /translate_file`, receive a URL pointing to the translated version, then download it with a simple `GET` request. This page walks through the full flow, supported formats, and error cases.
+
+<Note>
+  File translation may be disabled by the server operator. If it is, `POST /translate_file` returns a `403` error. Check `GET /frontend/settings` — the `filesTranslation` field indicates whether the feature is enabled on the server you're using.
+</Note>
+
+## Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/translate_file` | Upload a file and receive a translated file URL. |
+| `GET` | `/download_file/<filename>` | Download the translated file using the URL returned above. |
+
+## Upload a file for translation
+
+```
+POST /translate_file
+Content-Type: multipart/form-data
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `file` | file | Yes | The document to translate, sent as a multipart form field. |
+| `source` | string | Yes | Source language code (e.g. `"en"`), or `"auto"` to detect automatically. |
+| `target` | string | Yes | Target language code (e.g. `"es"`). |
+| `api_key` | string | No | API key, if required by the server. |
+
+### Response
+
+```json
+{
+  "translatedFileUrl": "http://localhost:5000/download_file/translated-document.docx"
+}
+```
+
+The URL in `translatedFileUrl` is ready to download immediately. Translated files are stored temporarily and removed after a period of inactivity — download promptly after translation.
+
+## Supported formats
+
+LibreTranslate uses [argos-translate-files](https://github.com/LibreTranslate/argos-translate-files) for document handling. The supported file extensions are:
+
+- `.txt` — Plain text
+- `.odt` — OpenDocument Text (LibreOffice Writer)
+- `.odp` — OpenDocument Presentation (LibreOffice Impress)
+- `.docx` — Microsoft Word
+- `.pptx` — Microsoft PowerPoint
+- `.epub` — E-book format
+- `.html` — HTML markup
+
+You can also retrieve the list of enabled formats at runtime:
+
+```bash
+curl http://localhost:5000/frontend/settings
+```
+
+The `supportedFilesFormat` field in the response lists the extensions the server currently accepts.
+
+## Full translation flow
+
+<Steps>
+  <Step title="Upload the file">
+    Send the file as `multipart/form-data` along with the `source` and `target` language codes.
+
+    ```bash
+    curl -X POST http://localhost:5000/translate_file \
+      -F "file=@/path/to/document.docx" \
+      -F "source=en" \
+      -F "target=de"
+    ```
+
+    Response:
+
+    ```json
+    {
+      "translatedFileUrl": "http://localhost:5000/download_file/550e8400-e29b-41d4-a716-document.docx"
+    }
+    ```
+  </Step>
+
+  <Step title="Store the URL">
+    Save the `translatedFileUrl` value. This is the URL you will use in the next step to retrieve the translated document.
+  </Step>
+
+  <Step title="Download the translated file">
+    Make a `GET` request to the URL returned in step 1.
+
+    ```bash
+    curl -OJ "http://localhost:5000/download_file/550e8400-e29b-41d4-a716-document.docx"
+    ```
+
+    The server streams the file as an attachment with the original filename.
+
+    In Python:
+
+    ```python
+    import requests
+
+    # Step 1: Upload
+    with open("/path/to/document.docx", "rb") as f:
+        upload = requests.post(
+            "http://localhost:5000/translate_file",
+            files={"file": f},
+            data={"source": "en", "target": "de"},
+        )
+
+    translated_url = upload.json()["translatedFileUrl"]
+
+    # Step 3: Download
+    download = requests.get(translated_url)
+    with open("document_translated.docx", "wb") as f:
+        f.write(download.content)
+    ```
+  </Step>
+</Steps>
+
+## Request cost and character limits
+
+File translation cost is calculated from file size. When the server enforces a character limit, the request cost is approximately:
+
+```
+cost = max(1, file_size_in_bytes / char_limit)
+```
+
+This is treated as equivalent to running multiple batch translation requests. Large files count against rate limits proportionally. If your file exceeds the budget, you will receive a `429` response.
+
+## Error cases
+
+| Scenario | HTTP code | Description |
+|---|---|---|
+| File translation disabled | `403` | The server operator has turned off file translation. |
+| Missing `file` parameter | `400` | No file was included in the request. |
+| Unsupported file format | `400` | The uploaded file's extension is not in the supported list. |
+| Unsupported source language | `400` | The `source` language code is not installed on the server. |
+| Unsupported language pair | `400` | The combination of source and target languages has no available translation model. |
+| Auto-detect failure | `400` | `source="auto"` was set but the detected language is not installed. |
+| Rate limit exceeded | `429` | Too many requests. Back off and retry. |
+| Internal error | `500` | Translation failed unexpectedly. |
+
+Error responses always include an `error` field:
+
+```json
+{
+  "error": "Invalid request: file format not supported"
+}
+```

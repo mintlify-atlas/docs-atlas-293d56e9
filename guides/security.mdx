@@ -1,0 +1,124 @@
+---
+title: "Secure your self-hosted LibreTranslate API instance"
+description: "Harden your LibreTranslate deployment with SSL, API key enforcement, flood protection, reverse proxy configuration, and multi-process shared storage."
+---
+
+By default, LibreTranslate starts with no authentication, wildcard CORS, and no rate limits—suitable for a private or local deployment, but not for a public-facing instance. This page covers the available security controls in LibreTranslate: SSL termination, the different API key enforcement modes, flood-based banning, reverse proxy integration, and shared storage for multi-process setups.
+
+<Warning>
+LibreTranslate does not require authentication or an API key by default. Any client that can reach the server can make unlimited translation requests. Enable one or more of the access control options below before exposing your instance to the internet.
+</Warning>
+
+## Enable SSL
+
+Pass `--ssl` to tell LibreTranslate's embedded Waitress server to use HTTPS:
+
+```bash
+libretranslate --ssl
+```
+
+This sets the URL scheme to `https` and is reflected in startup output. For production deployments, terminating TLS at a reverse proxy (nginx, Caddy, etc.) and leaving LibreTranslate on plain HTTP internally is the more common pattern.
+
+## API key enforcement modes
+
+All of these options require `--api-keys` to be set. They control which clients are **exempt** from needing a key:
+
+### Require a key except from your own domain
+
+```bash
+libretranslate --api-keys \
+  --require-api-key-origin "https://myapp.example.com"
+```
+
+Requests whose `Origin` header matches the given value (evaluated as a regex) are allowed without a key. All other origins must supply a valid `api_key`. This is the recommended mode for sites that want to allow browser-based access from their own frontend while locking down programmatic access.
+
+### Require a key unless the client sends a secret
+
+```bash
+libretranslate --api-keys --require-api-key-secret
+```
+
+The web UI embeds a rotating server-side secret in `app.js`. Requests that include the correct `secret` field are allowed without an API key. Clients that cannot obtain the secret (e.g. scripts making direct API calls) must provide a key. This mode sets a short-lived cookie (`r=1`) when the index page is loaded, which the JS uses to decide which secret value to embed.
+
+### Require a key unless the client fingerprint matches
+
+```bash
+libretranslate --api-keys --require-api-key-fingerprint
+```
+
+LibreTranslate records a fingerprint derived from `User-Agent` and `Cookie` headers the first time a given IP is seen (stored for 300 seconds). Subsequent requests from the same IP that match the fingerprint are allowed without a key. Mismatches require a key.
+
+### Under attack mode
+
+```bash
+libretranslate --api-keys --under-attack
+```
+
+Every request—including from the web UI—must include a valid API key. No exemptions apply.
+
+<Tip>
+Use `--under-attack` as an emergency switch when your instance is being targeted by a DDoS or scrapers. Combine it with `--get-api-key-link <url>` to show users where to obtain a key from the UI.
+</Tip>
+
+## Flood protection
+
+Set `--req-flood-threshold` to a positive integer to automatically ban clients that repeatedly exceed rate limits:
+
+```bash
+libretranslate --req-limit 60 --req-flood-threshold 10
+```
+
+When a client's violation count reaches the threshold, all further requests from that IP return HTTP 403:
+
+```json
+{"error": "Too many request limits violations"}
+```
+
+Violation counts are decremented over time by a background scheduler. For persistent banning, keep the threshold low or combine it with an external firewall rule.
+
+## Reverse proxy integration
+
+LibreTranslate reads the real client IP from the `X-Forwarded-For` header when it is present, taking the first address in the list:
+
+```python
+# app.py
+ip = request.headers.getlist("X-Forwarded-For")[0].split(",")[0]
+```
+
+Configure your reverse proxy to set this header. With nginx:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+### URL prefix
+
+If LibreTranslate runs at a subpath (e.g. `example.com/translate/`), pass `--url-prefix`:
+
+```bash
+libretranslate --url-prefix /translate
+```
+
+Requests to the root path are redirected to `/translate` automatically. The Swagger UI is served at `/translate/docs`.
+
+## Shared storage for multi-process deployments
+
+Ban lists, fingerprint records, and flood violation counts are stored in memory by default, which is not shared between Gunicorn workers. Pass a Redis URI to `--shared-storage` so all processes read from the same state:
+
+```bash
+libretranslate --shared-storage redis://localhost:6379/0
+```
+
+This ensures that a client banned by one worker is also blocked by all others, and that fingerprint records are consistent across the process pool.
+
+## CORS
+
+LibreTranslate adds wildcard CORS headers to all responses:
+
+```
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: Authorization, Content-Type
+Access-Control-Allow-Methods: GET, POST
+```
+
+This is intentional—it allows browser-based API clients to call the server from any origin. If you want to restrict cross-origin access, terminate requests at your reverse proxy and filter `Origin` headers there, or use `--require-api-key-origin` to enforce key usage from untrusted origins.

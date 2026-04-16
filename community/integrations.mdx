@@ -1,0 +1,107 @@
+---
+title: "LibreTranslate integrations and community resources"
+description: "Browse client libraries, platform plugins, mobile apps, and public instances built by the LibreTranslate community across Python, .NET, Rust, and more."
+---
+
+LibreTranslate has grown a broad ecosystem of client libraries, platform plugins, and publicly accessible instances maintained by contributors around the world. Because LibreTranslate exposes a straightforward REST API — documented via Swagger/OpenAPI at `/docs` on any running instance — building integrations is approachable for developers in any language or framework.
+
+## Client libraries
+
+These libraries wrap the LibreTranslate API so you can call translations directly from your code without constructing raw HTTP requests.
+
+<CardGroup cols={2}>
+  <Card
+    title="libretranslatepy"
+    icon="python"
+    href="https://github.com/argosopentech/libretranslatepy"
+  >
+    Python client for the LibreTranslate API. The most widely used client library, maintained by the Argos Open Tech team.
+  </Card>
+  <Card
+    title="LibreTranslateSharp"
+    icon="code"
+    href="https://github.com/LibreTranslate/LibreTranslateSharp"
+  >
+    .NET / C# client library for integrating LibreTranslate into desktop and server applications on the Microsoft stack.
+  </Card>
+  <Card
+    title="LibreTranslate-rs"
+    icon="gear"
+    href="https://github.com/grantshandy/libretranslate-rs"
+  >
+    Rust crate providing async bindings to the LibreTranslate API, suitable for high-performance or systems applications.
+  </Card>
+  <Card
+    title="Browser extensions"
+    icon="puzzle-piece"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    Community-built browser extensions that send selected text or entire pages to a LibreTranslate instance for translation.
+  </Card>
+</CardGroup>
+
+## Platform integrations
+
+<CardGroup cols={2}>
+  <Card
+    title="Nextcloud"
+    icon="cloud"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    A Nextcloud app lets users translate files and text within their Nextcloud instance using a self-hosted LibreTranslate backend.
+  </Card>
+  <Card
+    title="Android and iOS apps"
+    icon="mobile"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    Community mobile applications that connect to a LibreTranslate server, enabling on-device or self-hosted translation without sharing data with big tech.
+  </Card>
+  <Card
+    title="Self-hosted alternatives"
+    icon="server"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    Several open source tools and services embed LibreTranslate as their translation backend, offering private, self-hostable alternatives to cloud translation services.
+  </Card>
+  <Card
+    title="Build your own"
+    icon="wrench"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    The API is fully documented via OpenAPI/Swagger at `/docs` on any running instance, making it straightforward to integrate with any platform or workflow.
+  </Card>
+</CardGroup>
+
+## Hosted instances
+
+You don't need to run your own server to try LibreTranslate. Several public instances are available.
+
+<CardGroup cols={2}>
+  <Card
+    title="LibreTranslate.com"
+    icon="globe"
+    href="https://libretranslate.com"
+  >
+    The official public instance. Provides a web UI and API access. API keys are available for higher-volume usage.
+  </Card>
+  <Card
+    title="Community instances"
+    icon="users"
+    href="https://github.com/LibreTranslate/LibreTranslate"
+  >
+    The community maintains a list of additional public instances in the GitHub repository. Instance availability and rate limits vary by operator.
+  </Card>
+</CardGroup>
+
+<Note>
+  The most up-to-date list of community integrations, client libraries, and public instances is maintained in the [LibreTranslate GitHub repository](https://github.com/LibreTranslate/LibreTranslate). Check there for additions that may not yet appear here.
+</Note>
+
+## API compatibility
+
+LibreTranslate exposes a standard REST API with JSON request and response bodies. Any tool or service that supports configurable translation endpoints can point to a LibreTranslate instance. The full OpenAPI specification is served at `/docs` on any running instance, making it easy to generate client code or explore the API interactively.
+
+<Tip>
+  Join the discussion and find community support at [community.libretranslate.com](https://community.libretranslate.com). It's a good place to ask for integration advice, share what you've built, or find out about instances others are running.
+</Tip>

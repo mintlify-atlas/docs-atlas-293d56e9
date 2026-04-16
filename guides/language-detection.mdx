@@ -1,0 +1,139 @@
+---
+title: "Detect the language of text with LibreTranslate"
+description: "Call POST /detect to identify the language of any text string and receive a ranked list of candidate languages with per-language confidence scores."
+---
+
+LibreTranslate can identify which language a piece of text is written in without translating it. The `POST /detect` endpoint runs the text through LibreTranslate's detection pipeline and returns a ranked list of candidate languages, each with a confidence score. This page explains the endpoint, its parameters and response shape, and how detection integrates with the translation workflow.
+
+## Endpoint
+
+```
+POST /detect
+```
+
+Accepts `application/json` or `application/x-www-form-urlencoded`.
+
+## Parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `q` | string | Yes | The text to identify. |
+| `api_key` | string | No | API key, if required by the server. |
+
+## Response
+
+The endpoint returns an array of candidate objects sorted by confidence in descending order — the first element is the most likely language.
+
+| Field | Type | Description |
+|---|---|---|
+| `language` | string | ISO 639-1 language code (e.g. `"en"`, `"fr"`, `"zh-Hans"`). |
+| `confidence` | float | Detection confidence from 0 to 100. |
+
+```json
+[
+  { "language": "en", "confidence": 98 },
+  { "language": "de", "confidence": 1 },
+  { "language": "nl", "confidence": 1 }
+]
+```
+
+The list is limited to languages that have translation models installed on the server, so the set of candidates reflects what the instance actually supports.
+
+## How detection works
+
+LibreTranslate uses two detection libraries in sequence:
+
+- For short text (fewer than 20 characters), it uses [lexilang](https://github.com/nicotine-plus/lexilang), which is optimised for brief strings.
+- For longer text, it uses [langdetect](https://github.com/Mimino666/langdetect) and returns the top three candidates.
+
+When detection fails entirely, the endpoint returns English with a confidence of 0 rather than an error, so callers always receive a valid response structure.
+
+For batch requests through `POST /translate` with `source="auto"`, confidence scores are averaged across all strings in the batch and weighted by string length.
+
+## Examples
+
+<CodeGroup>
+  ```bash curl
+  curl -X POST http://localhost:5000/detect \
+    -H "Content-Type: application/json" \
+    -d '{"q": "What language is this?"}'
+  ```
+
+  ```python Python
+  import requests
+
+  response = requests.post(
+      "http://localhost:5000/detect",
+      json={"q": "What language is this?"},
+  )
+  candidates = response.json()
+
+  best = candidates[0]
+  print(f"{best['language']} ({best['confidence']}% confidence)")
+  # en (98% confidence)
+  ```
+
+  ```javascript JavaScript
+  const response = await fetch("http://localhost:5000/detect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ q: "What language is this?" }),
+  });
+  const candidates = await response.json();
+
+  const best = candidates[0];
+  console.log(`${best.language} (${best.confidence}% confidence)`);
+  // en (98% confidence)
+  ```
+</CodeGroup>
+
+Response:
+
+```json
+[
+  { "language": "en", "confidence": 98 },
+  { "language": "de", "confidence": 1 },
+  { "language": "nl", "confidence": 1 }
+]
+```
+
+## Implicit detection via /translate
+
+You do not need to call `/detect` separately if you intend to translate the text. Setting `source` to `"auto"` in `POST /translate` runs detection internally and returns the result alongside the translation.
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{"q": "Ciao mondo", "source": "auto", "target": "en"}'
+```
+
+```json
+{
+  "translatedText": "Hello world",
+  "detectedLanguage": {
+    "confidence": 91,
+    "language": "it"
+  }
+}
+```
+
+<Note>
+  Use `POST /detect` when you only need the language and not a translation. Use `source: "auto"` in `POST /translate` when you need both in a single round trip.
+</Note>
+
+## Error codes
+
+| Code | Reason |
+|---|---|
+| `400` | The `q` parameter is missing. |
+| `403` | IP is banned or an invalid API key was provided. |
+| `429` | Rate limit exceeded. |
+| `500` | Internal detection error. |
+
+Error responses include an `error` field with a description:
+
+```json
+{
+  "error": "Invalid request: missing q parameter"
+}
+```

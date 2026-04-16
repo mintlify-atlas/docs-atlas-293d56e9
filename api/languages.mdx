@@ -1,0 +1,69 @@
+---
+title: "GET /languages — list supported language pairs"
+description: "Retrieve all language codes, names, and valid target language pairs available on a LibreTranslate instance based on its installed Argos Translate models."
+keywords: ["supported languages", "language pairs", "language list", "Argos Translate", "LibreTranslate API"]
+---
+
+`GET /languages` returns every language the server can translate, along with the set of target languages reachable from each source. Because LibreTranslate is model-based, the available pairs depend entirely on which Argos Translate packages are installed on that particular instance. Query this endpoint at startup to build a dynamic UI or to validate language codes before submitting translation requests.
+
+## Request
+
+```
+GET /languages
+```
+
+No request body or parameters are required. The endpoint is exempt from rate limiting and does not require an API key.
+
+## Response
+
+### 200 OK
+
+Returns a JSON array. Each element represents one source language.
+
+<ResponseField name="code" type="string">
+  ISO 639-1 language code (e.g., `"en"`, `"fr"`, `"zh"`). Use this value as the `source` or `target` parameter in `/translate` requests.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Human-readable English name of the language (e.g., `"English"`, `"French"`, `"Chinese"`).
+</ResponseField>
+
+<ResponseField name="targets" type="string[]">
+  Array of ISO 639-1 codes this language can be translated into. Only languages with an installed translation model appear here.
+</ResponseField>
+
+## Example
+
+### List all supported languages
+
+```bash
+curl http://localhost:5000/languages
+```
+
+```json
+[
+  {
+    "code": "en",
+    "name": "English",
+    "targets": ["ar", "de", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh"]
+  },
+  {
+    "code": "fr",
+    "name": "French",
+    "targets": ["de", "en", "es"]
+  },
+  {
+    "code": "de",
+    "name": "German",
+    "targets": ["en", "fr", "es"]
+  }
+]
+```
+
+<Note>
+  The languages returned depend on which Argos Translate models are installed on the server. Two different LibreTranslate instances may return different lists if they have different model sets installed.
+</Note>
+
+<Tip>
+  Server operators can use the `--load-only` flag at startup to restrict which language pairs are loaded into memory. For example, `--load-only en,es,fr` loads only English, Spanish, and French models, reducing memory usage. The `/languages` response reflects only the loaded pairs.
+</Tip>

@@ -1,0 +1,162 @@
+---
+title: "Run LibreTranslate with Docker Compose or Kubernetes"
+description: "Deploy a self-hosted LibreTranslate container using Docker Compose, with options for persistent storage, API key management, GPU acceleration, and Kubernetes."
+---
+
+LibreTranslate publishes an official Docker image that makes deployment straightforward on any system with Docker installed. This page walks through a standard Docker Compose deployment, explains the available volume mounts and environment variables, and covers GPU-accelerated and Kubernetes deployment options.
+
+## Quickstart with Docker Compose
+
+The following is the full `docker-compose.yml` from the LibreTranslate repository. It uses the official image, exposes port 5000, and includes a health check:
+
+```yaml docker-compose.yml
+services:
+  libretranslate:
+    container_name: libretranslate
+    image: libretranslate/libretranslate:latest
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', './venv/bin/python scripts/healthcheck.py']
+      interval: 10s
+      timeout: 4s
+      retries: 4
+      start_period: 5s
+    ## Uncomment this for logging in docker compose logs
+    # tty: true
+    ## Uncomment above command and define your args if necessary
+    ## Refer to the documentation for more information: https://docs.libretranslate.com/guides/installation/#arguments
+    # command: --ssl --req-limit 100 --char-limit 500
+    ## Uncomment this section and the libretranslate_api_keys volume if you want to backup your API keys
+    # environment:
+    #   - LT_API_KEYS=true
+    #   - LT_API_KEYS_DB_PATH=/app/db/api_keys.db # Same result as `db/api_keys.db` or `./db/api_keys.db`
+    ## Uncomment these vars and libretranslate_models volume to optimize loading time.
+    #   - LT_UPDATE_MODELS=true
+    #   - LT_LOAD_ONLY=en,fr
+    # volumes:
+    #   - libretranslate_api_keys:/app/db
+    # Keep the models in a docker volume, to avoid re-downloading on startup
+    #   - libretranslate_models:/home/libretranslate/.local:rw
+
+# volumes:
+#   libretranslate_api_keys:
+#   libretranslate_models:
+```
+
+<Steps>
+  <Step title="Save the Compose file">
+    Copy the content above into a `docker-compose.yml` file in your working directory.
+  </Step>
+
+  <Step title="Start the container">
+    ```bash
+    docker compose up -d
+    ```
+
+    The container pulls `libretranslate/libretranslate:latest` if not already present, then starts the server. Language models are downloaded on first run.
+  </Step>
+
+  <Step title="Verify the deployment">
+    The health check runs every 10 seconds with a 4-second timeout and 4 retries. Check container status with:
+
+    ```bash
+    docker compose ps
+    ```
+
+    Once healthy, the API is available at `http://localhost:5000`.
+  </Step>
+</Steps>
+
+## Health check details
+
+| Parameter | Value |
+|---|---|
+| Test command | `./venv/bin/python scripts/healthcheck.py` |
+| Interval | 10s |
+| Timeout | 4s |
+| Retries | 4 |
+| Start period | 5s |
+
+## Volume mounts
+
+Uncomment the relevant sections in `docker-compose.yml` to persist data across container restarts:
+
+| Volume | Mount path | Purpose |
+|---|---|---|
+| `libretranslate_api_keys` | `/app/db` | Persists the API keys SQLite database |
+| `libretranslate_models` | `/home/libretranslate/.local` | Caches downloaded language models |
+
+<Tip>
+  Mounting the models volume is strongly recommended in production. Without it, LibreTranslate re-downloads all language models every time the container starts, which adds significant startup time.
+</Tip>
+
+## Environment variables
+
+Configuration is passed via environment variables with the `LT_` prefix. The following are most relevant for Docker deployments:
+
+| Variable | Description |
+|---|---|
+| `LT_API_KEYS` | Enable the API keys database for per-user rate limits (`true`/`false`) |
+| `LT_API_KEYS_DB_PATH` | Path inside the container for the API keys database (e.g., `/app/db/api_keys.db`) |
+| `LT_UPDATE_MODELS` | Download updated language models at startup (`true`/`false`) |
+| `LT_LOAD_ONLY` | Comma-separated list of language codes to load (e.g., `en,fr,de`) |
+
+See the [Configuration guide](/guides/configuration) for all available environment variables.
+
+## CUDA / GPU acceleration
+
+For GPU-accelerated inference, use the `docker-compose.cuda.yml` file included in the repository. It targets a separate image tag and configures NVIDIA device access:
+
+```yaml docker-compose.cuda.yml
+services:
+  libretranslate:
+    container_name: libretranslate
+    image: libretranslate/libretranslate:latest-cuda
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    command: --disable-web-ui
+    environment:
+     - LT_API_KEYS_DB_PATH=/app/db/api_keys.db
+     - LT_API_KEYS=True
+     - LT_REQ_LIMIT=120
+     - LT_UPDATE_MODELS=True
+     - LT_DEBUG=True
+     - PUID=root
+    volumes:
+     - ${libretranslate_data_folder}/db:/app/db
+     - ${libretranslate_data_folder}/data:/root/.local:rw
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+```
+
+Start it with:
+
+```bash
+docker compose -f docker-compose.cuda.yml up -d
+```
+
+<Note>
+  The CUDA image uses `libretranslate/libretranslate:latest-cuda` and is built on `nvidia/cuda:12.4.1-runtime-ubuntu22.04`. The `ARGOS_DEVICE_TYPE` environment variable is set to `auto` in the image so it automatically detects and uses the GPU. The health check script is not yet implemented for the CUDA image.
+</Note>
+
+## Kubernetes
+
+A `k8s.yaml` manifest is available in the LibreTranslate repository for deploying to a Kubernetes cluster. It follows the same configuration conventions as the Docker Compose setup, using the same image and environment variables.
+
+## Passing CLI arguments
+
+To pass CLI arguments to the container, uncomment the `command` field in `docker-compose.yml`:
+
+```yaml
+command: --ssl --req-limit 100 --char-limit 500
+```
+
+Any argument accepted by `libretranslate` on the command line can be used here. See the [Configuration guide](/guides/configuration) for the full argument reference.

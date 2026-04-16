@@ -1,0 +1,177 @@
+---
+title: "LibreTranslate FAQ: common questions answered"
+description: "Answers to common LibreTranslate questions: language support, API keys, rate limits, HTML translation, offline use, and multi-node deployments."
+---
+
+LibreTranslate is flexible enough that questions often depend on whether you're using a shared public instance or running your own server. This FAQ covers both perspectives — and where behavior is controlled by the server operator, it says so clearly so you know who to contact.
+
+<AccordionGroup>
+  <Accordion title="What languages does LibreTranslate support?">
+    The available languages depend on which Argos Translate language models are installed on the server. There is no fixed list built into LibreTranslate itself.
+
+    To see which languages a specific instance supports, call the `GET /languages` endpoint:
+
+    ```bash
+    curl https://libretranslate.com/languages
+    ```
+
+    The response lists each language's code, name, and the target languages it can translate to.
+
+    If you're running your own instance, you can restrict which models are loaded at startup using `--load-only`:
+
+    ```bash
+    libretranslate --load-only ar,de,en,es,fr
+    ```
+
+    This is useful for reducing memory usage when you only need a subset of language pairs.
+  </Accordion>
+
+  <Accordion title="Is there a character limit per request?">
+    It depends on the server configuration. By default, there is no character limit (`--char-limit -1`). Server operators can set a limit with:
+
+    ```bash
+    libretranslate --char-limit 5000
+    ```
+
+    When a limit is set, requests that exceed it receive a `400` error. If you have an API key, the operator may have configured a different limit for your key specifically.
+
+    To check the character limit on any instance, call `GET /frontend/settings` and look at the `charLimit` field. A value of `-1` means no limit is enforced.
+  </Accordion>
+
+  <Accordion title="How do I get an API key?">
+    It depends on which instance you're using.
+
+    **For self-hosted instances**, API keys are managed with the `ltmanage` command-line tool. Pass a request limit (per minute) as a required argument:
+
+    ```bash
+    ltmanage keys add 100
+    ```
+
+    This generates a new UUID key with a limit of 100 requests per minute and prints it to stdout. You can also set per-key character limits using `--char-limit`.
+
+    **For libretranslate.com**, visit [libretranslate.com](https://libretranslate.com) to request an API key through the site.
+
+    **For other public instances**, check the instance's documentation or contact its operator. Some instances display a link to get a key directly in the error message or web UI when a key is required.
+  </Accordion>
+
+  <Accordion title="Why am I getting a 429 error?">
+    A `429` response means you've exceeded the rate limit set by the server operator. LibreTranslate enforces limits per minute, and optionally per hour and per day.
+
+    What to do:
+
+    - Wait before retrying — the limit window will reset
+    - If you consistently hit the limit, contact the server operator to request a higher limit or an API key with elevated limits
+    - On self-hosted instances, you can adjust limits with `--req-limit`, `--hourly-req-limit`, and `--daily-req-limit`
+
+    Repeated rate limit violations can also result in a temporary ban (see the 403 question below).
+  </Accordion>
+
+  <Accordion title="Why am I getting a 403 error?">
+    A `403` response has two main causes:
+
+    **Banned IP**: If you've exceeded the rate limit too many times, LibreTranslate's flood protection bans your IP address. The threshold is set by `--req-flood-threshold` on the server. You'll need to wait for the ban to lift or contact the operator.
+
+    **API key required**: The server is configured to require an API key for programmatic access. The error message typically includes a link or instructions for obtaining one. Pass your key as the `api_key` parameter in your request:
+
+    ```json
+    {
+      "q": "Hello",
+      "source": "en",
+      "target": "es",
+      "api_key": "your-key-here"
+    }
+    ```
+
+    **Invalid API key**: If you're sending a key but it's not recognized, you'll also receive a `403`. Double-check the key value and confirm it's registered on that particular instance.
+  </Accordion>
+
+  <Accordion title="Can I use LibreTranslate offline?">
+    Yes. Once language models are downloaded, LibreTranslate makes no external network requests to perform translations. Everything runs locally.
+
+    The only time internet access is needed is when downloading or updating language models, which happens at startup (or when you pass `--update-models` or `--force-update-models`). After that, you can disconnect from the network and translations will continue to work.
+
+    This makes LibreTranslate suitable for air-gapped environments, privacy-sensitive deployments, and offline applications.
+  </Accordion>
+
+  <Accordion title="How do I translate HTML without breaking tags?">
+    Pass `"format": "html"` in your translate request. LibreTranslate will parse the HTML, translate only the visible text content, and preserve all tags and attributes:
+
+    ```json
+    {
+      "q": "<p>Hello <strong>world</strong></p>",
+      "source": "en",
+      "target": "es",
+      "format": "html"
+    }
+    ```
+
+    The default value for `format` is `"text"`, which treats the entire input as plain text and may corrupt HTML if tags are present.
+
+    Note: alternative translations (`alternatives`) are not supported when using `format: html`.
+  </Accordion>
+
+  <Accordion title="Can I run multiple LibreTranslate instances together?">
+    Yes. LibreTranslate supports multi-process and multi-node deployments.
+
+    For multiple processes on the same host (for example, behind gunicorn), shared state is handled automatically via the scheduler in the master process.
+
+    For multi-node setups (separate machines), use `--shared-storage` to point all nodes at a shared Redis instance, and mark secondary nodes with `--secondary` to avoid conflicts with the primary node:
+
+    ```bash
+    # Primary node
+    libretranslate --shared-storage redis://your-redis-host:6379
+
+    # Secondary nodes
+    libretranslate --shared-storage redis://your-redis-host:6379 --secondary
+    ```
+
+    This ensures rate limit tracking, flood protection, and other stateful features work correctly across nodes.
+  </Accordion>
+
+  <Accordion title="How do I update language models?">
+    Language models are downloaded from the Argos Translate package index. To update them, restart LibreTranslate with one of these flags:
+
+    - `--update-models`: Download newer versions of installed models if available
+    - `--force-update-models`: Reinstall all models from scratch, replacing whatever is currently installed
+
+    ```bash
+    libretranslate --update-models
+    ```
+
+    After the update completes, the server starts normally with the refreshed models.
+  </Accordion>
+
+  <Accordion title="What file formats are supported for file translation?">
+    Supported file formats are provided by the `argostranslatefiles` library and may vary depending on the version installed. Common formats include DOCX and PPTX.
+
+    To check which formats a specific instance accepts, call `GET /frontend/settings` and look at the `supportedFilesFormat` array:
+
+    ```bash
+    curl https://your-instance/frontend/settings
+    ```
+
+    If the `filesTranslation` field is `false`, file translation has been disabled on that server with `--disable-files-translation`.
+  </Accordion>
+
+  <Accordion title="How do I disable the web UI?">
+    Start LibreTranslate with the `--disable-web-ui` flag:
+
+    ```bash
+    libretranslate --disable-web-ui
+    ```
+
+    When the web UI is disabled, requests to `/` return a `404` response. The API endpoints (`/translate`, `/detect`, `/languages`, etc.) continue to work normally. This is useful when you want to expose only the API, not the interactive translation interface.
+  </Accordion>
+
+  <Accordion title="Can I serve LibreTranslate at a URL prefix?">
+    Yes. Use `--url-prefix` to mount the API under a path:
+
+    ```bash
+    libretranslate --url-prefix /translate
+    ```
+
+    With this configuration, your instance is accessible at `example.com/translate/` and all API endpoints are under that prefix (for example, `example.com/translate/languages`). Requests to the root path are automatically redirected to the prefix.
+
+    The Swagger docs also update to reflect the prefix, so the interactive API docs at `/translate/docs` will work correctly.
+  </Accordion>
+</AccordionGroup>

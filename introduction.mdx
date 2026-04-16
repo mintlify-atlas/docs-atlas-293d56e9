@@ -1,0 +1,58 @@
+---
+title: "LibreTranslate: Free Open Source Translation API"
+description: "LibreTranslate is a self-hosted machine translation REST API powered by Argos Translate. No proprietary services, no data sharing, fully offline capable."
+---
+
+LibreTranslate is a free and open source machine translation API that you run on your own infrastructure. Unlike cloud translation services, it doesn't rely on Google, Azure, or any other proprietary backend — all translation happens locally using the [Argos Translate](https://github.com/argosopentech/argos-translate) engine.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get your first translation in under 5 minutes with pip or Docker
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/translate">
+    Explore every endpoint: translate text, detect languages, and more
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/guides/configuration">
+    Tune rate limits, API keys, caching, and all server options
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/guides/docker">
+    Deploy with Docker Compose in a single command
+  </Card>
+</CardGroup>
+
+## What you can do with LibreTranslate
+
+LibreTranslate exposes a simple REST API that lets you:
+
+- **Translate text** between any supported language pair — plain text or HTML markup
+- **Translate files** in formats like DOCX, PPTX, and more
+- **Detect the language** of any input text with confidence scores
+- **Batch translate** multiple texts in one request
+- **Get alternative translations** alongside the primary result
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Self-hosted & offline" icon="server">
+    Run on your own server with no external API calls. Works fully offline once language models are downloaded.
+  </Card>
+  <Card title="No proprietary dependencies" icon="shield-check">
+    Powered entirely by open source Argos Translate. No Google, Azure, or DeepL keys required.
+  </Card>
+  <Card title="API key management" icon="key">
+    Issue per-user API keys with custom rate limits and character limits via the `ltmanage` CLI.
+  </Card>
+  <Card title="Rate limiting" icon="gauge">
+    Built-in per-minute, hourly, and daily rate limits with flood protection and Redis support.
+  </Card>
+  <Card title="Translation caching" icon="bolt">
+    Cache translation output per API key or for all users to reduce load and improve response times.
+  </Card>
+  <Card title="Prometheus metrics" icon="chart-line">
+    Export request duration and in-flight request metrics via the `/metrics` endpoint.
+  </Card>
+</CardGroup>
+
+## License
+
+LibreTranslate is licensed under the [GNU Affero General Public License v3 (AGPL-3.0)](https://www.gnu.org/licenses/agpl-3.0.en.html). This means you are free to use, modify, and self-host it, but any modifications must also be open sourced under the same license.

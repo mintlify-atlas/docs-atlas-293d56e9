@@ -1,0 +1,72 @@
+---
+title: "POST /suggest — submit a translation suggestion"
+description: "Contribute a human-corrected translation to help improve LibreTranslate's output quality when the suggestion feature is enabled on the server."
+keywords: ["translation suggestion", "improve translation", "community correction", "feedback", "LibreTranslate API"]
+---
+
+`POST /suggest` lets users submit a better translation for a given source text, providing a feedback mechanism that server operators can use to review and improve translation quality over time. Suggestions are stored in the server's suggestions database and are not applied automatically to the translation model — they are intended for human review.
+
+## Request
+
+```
+POST /suggest
+Content-Type: application/json
+```
+
+Also accepts `application/x-www-form-urlencoded` and `multipart/form-data`.
+
+<ParamField body="q" type="string" required>
+  The original source text that was translated. This should match the text you submitted to `/translate`.
+</ParamField>
+
+<ParamField body="s" type="string" required>
+  Your suggested (improved) translation for the source text `q`.
+</ParamField>
+
+<ParamField body="source" type="string" required>
+  ISO 639-1 language code of the original text `q` (e.g., `"en"`).
+</ParamField>
+
+<ParamField body="target" type="string" required>
+  ISO 639-1 language code of the suggested translation `s` (e.g., `"es"`).
+</ParamField>
+
+## Response
+
+### 200 OK
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the suggestion was successfully recorded.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing required parameter (`q`, `s`, `source`, or `target`) |
+| `403` | Suggestions are disabled on this server |
+
+## Example
+
+### Submit a corrected translation
+
+```bash
+curl -X POST http://localhost:5000/suggest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "Hello world!",
+    "s": "¡Hola mundo!",
+    "source": "en",
+    "target": "es"
+  }'
+```
+
+```json
+{
+  "success": true
+}
+```
+
+<Warning>
+  Suggestions must be explicitly enabled by the server operator with the `--suggestions` flag at startup. If the feature is off, every request to this endpoint returns a `403` error with the message "Suggestions are disabled on this server." You can check whether suggestions are active by calling `GET /frontend/settings` and reading the `suggestions` boolean field.
+</Warning>

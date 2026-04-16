@@ -1,0 +1,221 @@
+---
+title: "POST /translate — translate text between languages"
+description: "Translate one or more strings from a source language to a target language, with optional auto-detection, HTML support, and alternative translations."
+keywords: ["translate", "text translation", "batch translation", "auto-detect", "LibreTranslate API"]
+---
+
+Send text to `POST /translate` and receive the translated output in the language of your choice. The endpoint handles plain strings, HTML markup, and arrays of texts in a single request, making it the primary workhorse of the LibreTranslate API.
+
+## Request
+
+```
+POST /translate
+Content-Type: application/json
+```
+
+Also accepts `application/x-www-form-urlencoded` and `multipart/form-data`.
+
+<ParamField body="q" type="string | string[]" required>
+  The text or texts to translate. Pass a single string for one translation, or an array of strings for batch translation. Emoji-only strings are returned as-is without going through the translation model.
+</ParamField>
+
+<ParamField body="source" type="string" required>
+  ISO 639-1 language code of the source text (e.g., `"en"` for English). Pass `"auto"` to let the server detect the source language automatically. When `"auto"` is used, the response includes a `detectedLanguage` field.
+</ParamField>
+
+<ParamField body="target" type="string" required>
+  ISO 639-1 language code of the desired output language (e.g., `"es"` for Spanish). The language pair must be supported by the installed Argos Translate models.
+</ParamField>
+
+<ParamField body="format" type="string" default="text">
+  Format of the input text. Accepted values:
+  - `"text"` — plain text (default)
+  - `"html"` — HTML markup; tags are preserved and only text nodes are translated
+</ParamField>
+
+<ParamField body="alternatives" type="integer" default="0">
+  Number of alternative translations to return alongside the primary result. Defaults to `0` (no alternatives). The server may cap this value based on its `--alternatives-limit` setting.
+</ParamField>
+
+<ParamField body="api_key" type="string">
+  API key for servers that require authentication. Omit if the server does not enforce API keys.
+</ParamField>
+
+## Response
+
+### 200 OK
+
+<ResponseField name="translatedText" type="string | string[]" required>
+  The translated output. Returns a string when `q` is a string, or an array of strings when `q` is an array.
+</ResponseField>
+
+<ResponseField name="detectedLanguage" type="object | object[]">
+  Only present when `source` is `"auto"`. Returns an object for single-string requests, or an array of objects (one per input text) for batch requests.
+
+  <Expandable title="properties">
+    <ResponseField name="language" type="string">
+      ISO 639-1 code of the detected source language.
+    </ResponseField>
+    <ResponseField name="confidence" type="number">
+      Detection confidence score between `0` and `100`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="alternatives" type="string[] | string[][]">
+  Only present when `alternatives` is greater than `0`. For single-string input, an array of alternative translation strings. For batch input, an array of arrays (one per input text). Alternative translations for HTML format are not supported and return an empty array.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing or invalid parameter, unsupported language pair, or request exceeds character/batch limit |
+| `403` | IP banned for exceeding rate limits, or API key required but missing/invalid |
+| `429` | Rate limit exceeded |
+| `500` | Internal translation error |
+
+## Examples
+
+### Simple text translation (English to Spanish)
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{"q": "Hello, world!", "source": "en", "target": "es"}'
+```
+
+```json
+{
+  "translatedText": "¡Hola, mundo!"
+}
+```
+
+### Auto-detect source language
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{"q": "Bonjour le monde", "source": "auto", "target": "en"}'
+```
+
+```json
+{
+  "translatedText": "Hello the world",
+  "detectedLanguage": {
+    "language": "fr",
+    "confidence": 99.0
+  }
+}
+```
+
+### Batch translation (array of texts)
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": ["Good morning", "Good night", "Thank you"],
+    "source": "en",
+    "target": "de"
+  }'
+```
+
+```json
+{
+  "translatedText": ["Guten Morgen", "Gute Nacht", "Danke"]
+}
+```
+
+### HTML format translation
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "<p>Hello <strong>world</strong></p>",
+    "source": "en",
+    "target": "fr",
+    "format": "html"
+  }'
+```
+
+```json
+{
+  "translatedText": "<p>Bonjour <strong>monde</strong></p>"
+}
+```
+
+### With alternative translations
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "I love programming",
+    "source": "en",
+    "target": "es",
+    "alternatives": 3
+  }'
+```
+
+```json
+{
+  "translatedText": "Me encanta la programación",
+  "alternatives": [
+    "Amo la programación",
+    "Me gusta programar"
+  ]
+}
+```
+
+### With API key
+
+```bash
+curl -X POST http://localhost:5000/translate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "Hello world",
+    "source": "en",
+    "target": "it",
+    "api_key": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  }'
+```
+
+### Python and JavaScript examples
+
+<CodeGroup>
+
+```python python
+import requests
+
+response = requests.post("http://localhost:5000/translate", json={
+    "q": "Hello, world!",
+    "source": "en",
+    "target": "es"
+})
+
+data = response.json()
+print(data["translatedText"])  # ¡Hola, mundo!
+```
+
+```javascript javascript
+const response = await fetch("http://localhost:5000/translate", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    q: "Hello, world!",
+    source: "en",
+    target: "es",
+  }),
+});
+
+const data = await response.json();
+console.log(data.translatedText); // ¡Hola, mundo!
+```
+
+</CodeGroup>
+
+<Note>
+  Batch requests count against rate limits based on the number of texts in the array. A request with an array of 5 strings costs 5 units against the server's rate limit, equivalent to 5 individual translation requests.
+</Note>
